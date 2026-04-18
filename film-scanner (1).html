@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>底片掃描工具 · Film Scanner</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:ital,wght@0,300;0,400;1,300&family=Noto+Sans+TC:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0d0b08;
+    --panel: #141210;
+    --panel2: #1c1916;
+    --border: #2e2a24;
+    --accent: #e8a840;
+    --accent2: #c47830;
+    --text: #d4c9b8;
+    --text-dim: #7a6e60;
+    --red: #d44;
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans TC', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    background-image: var(--grain);
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .logo-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 4px;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .logo-sub {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  .mode-switcher {
+    display: flex;
+    gap: 2px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px;
+  }
+
+  .mode-btn {
+    padding: 7px 18px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+
+  .mode-btn.active {
+    background: var(--accent);
+    color: #000;
+    font-weight: 400;
+  }
+
+  /* ── Layout ── */
+  .app {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 0;
+    min-height: calc(100vh - 65px);
+  }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .controls-panel { border-left: none; border-top: 1px solid var(--border); }
+  }
+
+  /* ── Canvas Area ── */
+  .canvas-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    gap: 24px;
+    min-height: 500px;
+    position: relative;
+  }
+
+  .film-strip-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+  }
+
+  .film-strip {
+    position: relative;
+    background: #000;
+    border-radius: 2px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0,0,0,0.8), 0 0 0 1px #111;
+  }
+
+  /* Sprocket holes */
+  .sprockets {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 6px;
+    height: 24px;
+    align-items: center;
+    background: #050505;
+  }
+
+  .sprocket {
+    width: 14px;
+    height: 10px;
+    background: #000;
+    border: 1.5px solid #1a1a1a;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .film-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3/2;
+    background: #111;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #preview-canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .upload-prompt {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 40px;
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+    transition: color 0.2s;
+  }
+
+  .upload-prompt:hover { color: var(--accent); }
+
+  .upload-icon {
+    font-size: 3rem;
+    opacity: 0.4;
+    transition: opacity 0.2s;
+  }
+
+  .upload-prompt:hover .upload-icon { opacity: 0.8; }
+
+  .upload-text {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  .film-info-bar {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: #050505;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: #333;
+    letter-spacing: 1px;
+  }
+
+  /* grain overlay on film */
+  .film-grain-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    mix-blend-mode: overlay;
+    opacity: 0.35;
+    background-image: var(--grain);
+  }
+
+  /* Upload button */
+  #file-input { display: none; }
+
+  .action-row {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    max-width: 640px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 12px 20px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+    font-weight: 500;
+  }
+
+  .btn-primary:hover { background: var(--accent2); border-color: var(--accent2); color: #000; }
+
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn:disabled:hover { border-color: var(--border); color: var(--text); }
+
+  /* ── Controls Panel ── */
+  .controls-panel {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 0;
+    overflow-y: auto;
+    max-height: calc(100vh - 65px);
+  }
+
+  .section {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 22px;
+  }
+
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.1rem;
+    letter-spacing: 3px;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+
+  /* Film presets */
+  .presets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 0;
+  }
+
+  .preset-btn {
+    padding: 10px 8px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .preset-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  /* Sliders */
+  .slider-row {
+    margin-bottom: 14px;
+  }
+
+  .slider-label {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .slider-val {
+    color: var(--accent);
+    min-width: 32px;
+    text-align: right;
+  }
+
+  input[type=range] {
+    width: 100%;
+    -webkit-appearance: none;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    border-radius: 50%;
+    border: 2px solid var(--bg);
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+  /* Color channels (color mode only) */
+  .channel-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .channel-item { flex: 1; }
+
+  .channel-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  /* Histogram placeholder */
+  .histogram {
+    width: 100%;
+    height: 60px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #histogram-canvas {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Status */
+  .status-bar {
+    padding: 10px 22px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    display: inline-block;
+    margin-right: 6px;
+  }
+
+  .status-dot.active { background: #4c4; }
+  .status-dot.processing { background: var(--accent); animation: pulse 0.8s infinite; }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* Reset all */
+  .reset-link {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: all 0.2s;
+  }
+
+  .reset-link:hover { color: var(--red); border-color: var(--red); }
+
+  /* Drag over state */
+  .film-frame.drag-over { outline: 2px dashed var(--accent); }
+
+  /* ── Crop Modal ── */
+  .crop-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: rgba(0,0,0,0.92);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+  .crop-modal.open { display: flex; }
+
+  .crop-modal-header {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .crop-modal-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.3rem;
+    letter-spacing: 4px;
+    color: var(--accent);
+  }
+
+  .crop-tools {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .crop-ratio-btn {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+  }
+  .crop-ratio-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .crop-ratio-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  .crop-workspace {
+    flex: 1;
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #crop-canvas-wrapper {
+    position: relative;
+    display: inline-block;
+    user-select: none;
+    cursor: crosshair;
+  }
+
+  #crop-source-canvas {
+    display: block;
+    max-width: 100%;
+    max-height: calc(100vh - 200px);
+  }
+
+  /* Darkened overlay outside crop */
+  #crop-overlay-canvas {
+    position: absolute;
+    top: 0; left: 0;
+    pointer-events: none;
+  }
+
+  /* Crop selection box */
+  #crop-selection {
+    position: absolute;
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 0 0 9999px rgba(0,0,0,0.55);
+    cursor: move;
+    display: none;
+  }
+
+  /* Resize handles */
+  .crop-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: var(--accent);
+    border: 1.5px solid #000;
+    border-radius: 1px;
+  }
+  .crop-handle.nw { top:-5px; left:-5px; cursor:nw-resize; }
+  .crop-handle.ne { top:-5px; right:-5px; cursor:ne-resize; }
+  .crop-handle.sw { bottom:-5px; left:-5px; cursor:sw-resize; }
+  .crop-handle.se { bottom:-5px; right:-5px; cursor:se-resize; }
+  .crop-handle.n  { top:-5px; left:50%; transform:translateX(-50%); cursor:n-resize; }
+  .crop-handle.s  { bottom:-5px; left:50%; transform:translateX(-50%); cursor:s-resize; }
+  .crop-handle.w  { left:-5px; top:50%; transform:translateY(-50%); cursor:w-resize; }
+  .crop-handle.e  { right:-5px; top:50%; transform:translateY(-50%); cursor:e-resize; }
+
+  /* Crop rule-of-thirds grid */
+  .crop-grid-line {
+    position: absolute;
+    background: rgba(255,255,255,0.15);
+    pointer-events: none;
+  }
+
+  /* Crop info badge */
+  #crop-info {
+    position: absolute;
+    bottom: -26px;
+    left: 0;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--accent);
+    letter-spacing: 1.5px;
+    white-space: nowrap;
+  }
+
+  .crop-modal-footer {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-title">FILMSCAN</div>
+    <div class="logo-sub">底片數位化工具</div>
+  </div>
+  <div class="mode-switcher">
+    <button class="mode-btn active" id="btn-color" onclick="setMode('color')">彩色負片</button>
+    <button class="mode-btn" id="btn-bw" onclick="setMode('bw')">黑白負片</button>
+  </div>
+</header>
+
+<div class="app">
+  <!-- Canvas Area -->
+  <div class="canvas-area">
+    <div class="film-strip-wrapper">
+      <div class="film-strip">
+        <!-- Top sprockets -->
+        <div class="sprockets" id="top-sprockets"></div>
+
+        <div class="film-frame" id="film-frame"
+          ondragover="e=>e.preventDefault()"
+          ondrop="handleDrop(event)">
+          <canvas id="preview-canvas" style="display:none"></canvas>
+          <div class="upload-prompt" id="upload-prompt" onclick="document.getElementById('file-input').click()">
+            <div class="upload-icon">⊞</div>
+            <div class="upload-text">點擊或拖拽上傳底片影像<br>支援 JPG · PNG · WEBP</div>
+          </div>
+          <div class="film-grain-overlay"></div>
+        </div>
+
+        <!-- Bottom sprockets -->
+        <div class="sprockets" id="bot-sprockets"></div>
+        <div class="film-info-bar">
+          <span id="film-label">FILMSCAN · PRO</span>
+          <span id="film-iso">ISO 400</span>
+          <span id="film-frame-num">▣ 01</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="action-row">
+      <button class="btn" onclick="document.getElementById('file-input').click()">↑ 載入影像</button>
+      <button class="btn" id="btn-crop" onclick="openCropModal()" disabled>⊡ 裁剪</button>
+      <button class="btn btn-primary" id="btn-process" onclick="processImage()" disabled>◎ 套用轉換</button>
+      <button class="btn" id="btn-download" onclick="downloadImage()" disabled>↓ 下載結果</button>
+    </div>
+
+    <input type="file" id="file-input" accept="image/*" onchange="loadImage(event)">
+    <!-- Hidden original canvas for processing -->
+    <canvas id="original-canvas" style="display:none"></canvas>
+  </div>
+
+  <!-- Controls Panel -->
+  <div class="controls-panel">
+    <div class="status-bar">
+      <span><span class="status-dot" id="status-dot"></span><span id="status-text">等待載入影像</span></span>
+      <span class="reset-link" onclick="resetAll()">重置</span>
+    </div>
+
+    <!-- Presets -->
+    <div class="section">
+      <div class="section-title">底片模擬</div>
+      <div class="presets" id="presets-grid"></div>
+    </div>
+
+    <!-- Base Adjustments -->
+    <div class="section">
+      <div class="section-title">基礎調整</div>
+
+      <div class="slider-row">
+        <div class="slider-label"><span>曝光 Exposure</span><span class="slider-val" id="val-exposure">0</span></div>
+        <input type="range" id="sl-exposure" min="-100" max="100" value="0" oninput="updateVal('exposure',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>對比 Contrast</span><span class="slider-val" id="val-contrast">0</span></div>
+        <input type="range" id="sl-contrast" min="-100" max="100" value="0" oninput="updateVal('contrast',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>亮部 Highlights</span><span class="slider-val" id="val-highlights">0</span></div>
+        <input type="range" id="sl-highlights" min="-100" max="100" value="0" oninput="updateVal('highlights',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>暗部 Shadows</span><span class="slider-val" id="val-shadows">0</span></div>
+        <input type="range" id="sl-shadows" min="-100" max="100" value="0" oninput="updateVal('shadows',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>飽和度 Saturation</span><span class="slider-val" id="val-saturation">0</span></div>
+        <input type="range" id="sl-saturation" min="-100" max="100" value="0" oninput="updateVal('saturation',this.value);liveProcess()">
+      </div>
+    </div>
+
+    <!-- Color Adjustments (color mode) -->
+    <div class="section" id="color-section">
+      <div class="section-title">色調調整</div>
+      <div class="slider-row">
+        <div class="slider-label"><span>色溫 Temperature</span><span class="slider-val" id="val-temp">0</span></div>
+        <input type="range" id="sl-temp" min="-100" max="100" value="0" oninput="updateVal('temp',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>色相 Tint</span><span class="slider-val" id="val-tint">0</span></div>
+        <input type="range" id="sl-tint" min="-100" max="100" value="0" oninput="updateVal('tint',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label">
+          <span><span class="channel-dot" style="background:#e66"></span>紅色 Red</span>
+          <span class="slider-val" id="val-red">0</span>
+        </div>
+        <input type="range" id="sl-red" min="-100" max="100" value="0" oninput="updateVal('red',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label">
+          <span><span class="channel-dot" style="background:#4b6"></span>綠色 Green</span>
+          <span class="slider-val" id="val-green">0</span>
+        </div>
+        <input type="range" id="sl-green" min="-100" max="100" value="0" oninput="updateVal('green',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label">
+          <span><span class="channel-dot" style="background:#48e"></span>藍色 Blue</span>
+          <span class="slider-val" id="val-blue">0</span>
+        </div>
+        <input type="range" id="sl-blue" min="-100" max="100" value="0" oninput="updateVal('blue',this.value);liveProcess()">
+      </div>
+    </div>
+
+    <!-- B&W Adjustments -->
+    <div class="section" id="bw-section" style="display:none">
+      <div class="section-title">黑白調整</div>
+      <div class="slider-row">
+        <div class="slider-label"><span>紅色通道</span><span class="slider-val" id="val-bw-red">0</span></div>
+        <input type="range" id="sl-bw-red" min="-100" max="100" value="0" oninput="updateVal('bw-red',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>綠色通道</span><span class="slider-val" id="val-bw-green">0</span></div>
+        <input type="range" id="sl-bw-green" min="-100" max="100" value="0" oninput="updateVal('bw-green',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>藍色通道</span><span class="slider-val" id="val-bw-blue">0</span></div>
+        <input type="range" id="sl-bw-blue" min="-100" max="100" value="0" oninput="updateVal('bw-blue',this.value);liveProcess()">
+      </div>
+    </div>
+
+    <!-- Film Effects -->
+    <div class="section">
+      <div class="section-title">底片特效</div>
+      <div class="slider-row">
+        <div class="slider-label"><span>顆粒 Grain</span><span class="slider-val" id="val-grain">0</span></div>
+        <input type="range" id="sl-grain" min="0" max="100" value="0" oninput="updateVal('grain',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>暈影 Vignette</span><span class="slider-val" id="val-vignette">0</span></div>
+        <input type="range" id="sl-vignette" min="0" max="100" value="0" oninput="updateVal('vignette',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>褪色 Fade</span><span class="slider-val" id="val-fade">0</span></div>
+        <input type="range" id="sl-fade" min="0" max="100" value="0" oninput="updateVal('fade',this.value);liveProcess()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>銳化 Sharpness</span><span class="slider-val" id="val-sharp">0</span></div>
+        <input type="range" id="sl-sharp" min="0" max="100" value="0" oninput="updateVal('sharp',this.value);liveProcess()">
+      </div>
+    </div>
+
+    <!-- Histogram -->
+    <div class="section">
+      <div class="section-title">直方圖</div>
+      <div class="histogram"><canvas id="histogram-canvas"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Crop Modal ── -->
+<div class="crop-modal" id="crop-modal">
+  <div class="crop-modal-header">
+    <div class="crop-modal-title">✂ 裁剪影像</div>
+    <div class="crop-tools">
+      <span style="font-family:'DM Mono',monospace;font-size:0.6rem;color:var(--text-dim);letter-spacing:1px;margin-right:4px;">比例鎖定</span>
+      <button class="crop-ratio-btn active" onclick="setCropRatio(0)" id="ratio-free">自由</button>
+      <button class="crop-ratio-btn" onclick="setCropRatio(1)" id="ratio-11">1:1</button>
+      <button class="crop-ratio-btn" onclick="setCropRatio(4/3)" id="ratio-43">4:3</button>
+      <button class="crop-ratio-btn" onclick="setCropRatio(3/2)" id="ratio-32">3:2</button>
+      <button class="crop-ratio-btn" onclick="setCropRatio(16/9)" id="ratio-169">16:9</button>
+      <button class="crop-ratio-btn" onclick="setCropRatio(2/3)" id="ratio-23">2:3</button>
+    </div>
+  </div>
+
+  <div class="crop-workspace">
+    <div id="crop-canvas-wrapper">
+      <canvas id="crop-source-canvas"></canvas>
+      <div id="crop-selection">
+        <!-- Rule of thirds grid lines -->
+        <div class="crop-grid-line" style="width:100%;height:1px;top:33.33%;left:0"></div>
+        <div class="crop-grid-line" style="width:100%;height:1px;top:66.66%;left:0"></div>
+        <div class="crop-grid-line" style="width:1px;height:100%;left:33.33%;top:0"></div>
+        <div class="crop-grid-line" style="width:1px;height:100%;left:66.66%;top:0"></div>
+        <!-- Handles -->
+        <div class="crop-handle nw" data-dir="nw"></div>
+        <div class="crop-handle n"  data-dir="n"></div>
+        <div class="crop-handle ne" data-dir="ne"></div>
+        <div class="crop-handle w"  data-dir="w"></div>
+        <div class="crop-handle e"  data-dir="e"></div>
+        <div class="crop-handle sw" data-dir="sw"></div>
+        <div class="crop-handle s"  data-dir="s"></div>
+        <div class="crop-handle se" data-dir="se"></div>
+        <div id="crop-info">0 × 0 px</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="crop-modal-footer">
+    <button class="btn" onclick="resetCrop()">↺ 重置選區</button>
+    <button class="btn" onclick="closeCropModal()">✕ 取消</button>
+    <button class="btn btn-primary" onclick="applyCrop()">✓ 套用裁剪</button>
+  </div>
+</div>
+
+<script>
+// ── State ──
+let mode = 'color';
+let originalImage = null;
+let processTimeout = null;
+
+const sliders = {
+  exposure: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0,
+  temp: 0, tint: 0, red: 0, green: 0, blue: 0,
+  'bw-red': 0, 'bw-green': 0, 'bw-blue': 0,
+  grain: 0, vignette: 0, fade: 0, sharp: 0
+};
+
+// ── Film Presets ──
+const colorPresets = [
+  { name: 'Kodak\nPortra', vals: { exposure:5, contrast:-10, saturation:10, temp:15, tint:-5, fade:8, red:8, green:5 } },
+  { name: 'Fuji\nVelvia', vals: { saturation:30, contrast:20, temp:-5, green:10, blue:-5, vignette:15 } },
+  { name: 'Kodak\nGold', vals: { exposure:8, temp:25, saturation:15, red:15, green:5, fade:5 } },
+  { name: 'Agfa\nVista', vals: { contrast:10, saturation:20, temp:10, tint:10, blue:10 } },
+  { name: 'Cinematic\nTeal', vals: { temp:-20, tint:-10, blue:30, green:15, saturation:15, vignette:25 } },
+  { name: 'Vintage\n70s', vals: { exposure:5, fade:25, temp:30, saturation:-10, red:20, vignette:20 } },
+];
+
+const bwPresets = [
+  { name: 'Ilford\nHP5', vals: { contrast:10, grain:20, 'bw-green':10 } },
+  { name: 'Kodak\nTX400', vals: { contrast:20, grain:30, 'bw-red':15, shadows:-10 } },
+  { name: 'Ilford\nDelta', vals: { contrast:5, grain:5, sharp:20 } },
+  { name: 'High\nContrast', vals: { contrast:60, highlights:-20, shadows:-20, grain:15 } },
+  { name: 'Low Key\nDark', vals: { exposure:-20, contrast:15, vignette:40, grain:10 } },
+  { name: 'Bright\nAiry', vals: { exposure:25, contrast:-15, fade:10, 'bw-red':20 } },
+];
+
+// ── Init ──
+function buildSprockets(id, count=14) {
+  const el = document.getElementById(id);
+  for (let i=0; i<count; i++) {
+    const d = document.createElement('div');
+    d.className = 'sprocket';
+    el.appendChild(d);
+  }
+}
+
+function buildPresets() {
+  const grid = document.getElementById('presets-grid');
+  grid.innerHTML = '';
+  const list = mode === 'color' ? colorPresets : bwPresets;
+  list.forEach((p, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'preset-btn';
+    btn.innerHTML = p.name.replace('\n','<br>');
+    btn.onclick = () => applyPreset(p, i);
+    btn.id = `preset-${i}`;
+    grid.appendChild(btn);
+  });
+}
+
+buildSprockets('top-sprockets');
+buildSprockets('bot-sprockets');
+buildPresets();
+
+// ── Mode Switch ──
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-color').classList.toggle('active', m==='color');
+  document.getElementById('btn-bw').classList.toggle('active', m==='bw');
+  document.getElementById('color-section').style.display = m==='color' ? '' : 'none';
+  document.getElementById('bw-section').style.display = m==='bw' ? '' : 'none';
+  document.getElementById('film-label').textContent = m==='color' ? 'COLOR NEG · PRO' : 'B&W NEG · PRO';
+  buildPresets();
+  if (originalImage) liveProcess();
+}
+
+// ── Preset ──
+function applyPreset(p, idx) {
+  Object.keys(sliders).forEach(k => {
+    sliders[k] = 0;
+    const el = document.getElementById('sl-'+k);
+    if (el) el.value = 0;
+    const v = document.getElementById('val-'+k);
+    if (v) v.textContent = '0';
+  });
+  Object.entries(p.vals).forEach(([k,v]) => {
+    sliders[k] = v;
+    const el = document.getElementById('sl-'+k);
+    if (el) el.value = v;
+    const vEl = document.getElementById('val-'+k);
+    if (vEl) vEl.textContent = v;
+  });
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('preset-'+idx).classList.add('active');
+  if (originalImage) liveProcess();
+}
+
+// ── Slider ──
+function updateVal(key, val) {
+  sliders[key] = parseFloat(val);
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+}
+
+// ── Image Load ──
+function loadImage(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      originalImage = img;
+      setStatus('processing', '影像已載入');
+      document.getElementById('upload-prompt').style.display = 'none';
+      document.getElementById('preview-canvas').style.display = 'block';
+      document.getElementById('btn-process').disabled = false;
+      document.getElementById('btn-download').disabled = false;
+      document.getElementById('btn-crop').disabled = false;
+      const oc = document.getElementById('original-canvas');
+      oc.width = img.width;
+      oc.height = img.height;
+      oc.getContext('2d').drawImage(img, 0, 0);
+      liveProcess();
+      document.getElementById('film-iso').textContent = 'ISO 400';
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) {
+    const fakeEvt = { target: { files: [file] } };
+    loadImage(fakeEvt);
+  }
+}
+
+// ── Processing ──
+function liveProcess() {
+  clearTimeout(processTimeout);
+  processTimeout = setTimeout(processImage, 60);
+}
+
+function processImage() {
+  if (!originalImage) return;
+  setStatus('processing', '處理中...');
+
+  const oc = document.getElementById('original-canvas');
+  const pc = document.getElementById('preview-canvas');
+  const w = oc.width, h = oc.height;
+  pc.width = w; pc.height = h;
+
+  const ctx = pc.getContext('2d');
+  ctx.drawImage(oc, 0, 0);
+  let imgData = ctx.getImageData(0, 0, w, h);
+  let data = imgData.data;
+
+  const exp = sliders.exposure / 100;
+  const con = sliders.contrast / 100;
+  const high = sliders.highlights / 100;
+  const shad = sliders.shadows / 100;
+  const sat = sliders.saturation / 100;
+  const tmp = sliders.temp / 100;
+  const tnt = sliders.tint / 100;
+  const rr = sliders.red / 100;
+  const gg = sliders.green / 100;
+  const bb = sliders.blue / 100;
+  const bwr = (100 + sliders['bw-red']) / 100;
+  const bwg = (100 + sliders['bw-green']) / 100;
+  const bwb = (100 + sliders['bw-blue']) / 100;
+  const fade = sliders.fade / 100;
+  const sharp = sliders.sharp / 100;
+
+  for (let i = 0; i < data.length; i += 4) {
+    let r = data[i] / 255;
+    let g = data[i+1] / 255;
+    let b = data[i+2] / 255;
+    r = 1 - r; g = 1 - g; b = 1 - b;
+    r = clamp(r + exp * 0.7);
+    g = clamp(g + exp * 0.7);
+    b = clamp(b + exp * 0.7);
+    r = sCurve(r, con); g = sCurve(g, con); b = sCurve(b, con);
+    const lum = 0.299*r + 0.587*g + 0.114*b;
+    const hMask = Math.pow(lum, 2);
+    const sMask = Math.pow(1-lum, 2);
+    const lift = high * hMask * 0.4;
+    const sLift = shad * sMask * 0.4;
+    r = clamp(r + lift + sLift);
+    g = clamp(g + lift + sLift);
+    b = clamp(b + lift + sLift);
+    if (mode === 'color') {
+      r = clamp(r + rr * 0.5);
+      g = clamp(g + gg * 0.5);
+      b = clamp(b + bb * 0.5);
+      r = clamp(r + tmp * 0.2);
+      b = clamp(b - tmp * 0.2);
+      g = clamp(g + tnt * 0.1);
+      const gray = 0.299*r + 0.587*g + 0.114*b;
+      r = clamp(gray + (r - gray) * (1 + sat));
+      g = clamp(gray + (g - gray) * (1 + sat));
+      b = clamp(gray + (b - gray) * (1 + sat));
+    } else {
+      const bwlum = clamp(0.299*r*bwr + 0.587*g*bwg + 0.114*b*bwb);
+      r = bwlum; g = bwlum; b = bwlum;
+    }
+    const fadeAmt = fade * 0.18;
+    r = clamp(r * (1 - fadeAmt) + fadeAmt);
+    g = clamp(g * (1 - fadeAmt) + fadeAmt);
+    b = clamp(b * (1 - fadeAmt) + fadeAmt);
+    data[i] = r*255; data[i+1] = g*255; data[i+2] = b*255;
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  if (sliders.grain > 0) applyGrain(ctx, w, h, sliders.grain);
+  if (sliders.vignette > 0) applyVignette(ctx, w, h, sliders.vignette);
+  if (sharp > 0.05) applySharpen(ctx, w, h, sharp);
+  updateHistogram(pc);
+  setStatus('active', '處理完成');
+}
+
+function clamp(v) { return Math.min(1, Math.max(0, v)); }
+function clamp255(v) { return Math.min(255, Math.max(0, v)); }
+
+function sCurve(v, amount) {
+  if (Math.abs(amount) < 0.001) return v;
+  const k = 1 + Math.abs(amount) * 4;
+  const s = amount > 0
+    ? 1 / (1 + Math.exp(-k * (v - 0.5)))
+    : v + amount * v * (1-v) * 2;
+  return clamp(s);
+}
+
+function applyGrain(ctx, w, h, amount) {
+  const strength = amount / 100 * 60;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const data = imgData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const noise = (Math.random() - 0.5) * strength;
+    data[i]   = clamp255(data[i]   + noise);
+    data[i+1] = clamp255(data[i+1] + noise);
+    data[i+2] = clamp255(data[i+2] + noise);
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function applyVignette(ctx, w, h, amount) {
+  const cx = w/2, cy = h/2;
+  const radius = Math.sqrt(cx*cx + cy*cy);
+  const grad = ctx.createRadialGradient(cx, cy, radius*0.3, cx, cy, radius);
+  const alpha = (amount/100) * 0.85;
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, `rgba(0,0,0,${alpha})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function applySharpen(ctx, w, h, amount) {
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const src = new Uint8ClampedArray(imgData.data);
+  const data = imgData.data;
+  const str = amount * 0.5;
+  for (let y=1; y<h-1; y++) {
+    for (let x=1; x<w-1; x++) {
+      for (let c=0; c<3; c++) {
+        const idx = (y*w+x)*4+c;
+        const center = src[idx];
+        const neighbors = src[((y-1)*w+x)*4+c] + src[((y+1)*w+x)*4+c]
+                        + src[(y*w+x-1)*4+c]   + src[(y*w+x+1)*4+c];
+        data[idx] = clamp255(center + str * (4*center - neighbors));
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+// ── Histogram ──
+function updateHistogram(srcCanvas) {
+  const hc = document.getElementById('histogram-canvas');
+  const ctx2 = hc.getContext('2d');
+  hc.width = hc.offsetWidth || 256;
+  hc.height = 60;
+  const W = hc.width, H = hc.height;
+  const src = srcCanvas.getContext('2d').getImageData(0,0,srcCanvas.width,srcCanvas.height);
+  const d = src.data;
+  const rBins = new Array(64).fill(0), gBins = new Array(64).fill(0);
+  const bBins = new Array(64).fill(0), lBins = new Array(64).fill(0);
+  for (let i=0;i<d.length;i+=4) {
+    rBins[Math.min(63,d[i]>>2)]++;
+    gBins[Math.min(63,d[i+1]>>2)]++;
+    bBins[Math.min(63,d[i+2]>>2)]++;
+    lBins[Math.min(63,Math.round((d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114)/4))]++;
+  }
+  const maxVal = Math.max(...lBins,...rBins,...gBins,...bBins)||1;
+  ctx2.clearRect(0,0,W,H);
+  const drawBins = (bins, color) => {
+    ctx2.fillStyle = color;
+    for (let i=0;i<64;i++) ctx2.fillRect(i/64*W, H-(bins[i]/maxVal)*H, W/64, (bins[i]/maxVal)*H);
+  };
+  if (mode==='color') {
+    ctx2.globalAlpha=0.5;
+    drawBins(rBins,'#e55'); drawBins(gBins,'#4b6'); drawBins(bBins,'#48e');
+    ctx2.globalAlpha=1;
+  } else {
+    ctx2.globalAlpha=0.8; drawBins(lBins,'#aaa'); ctx2.globalAlpha=1;
+  }
+}
+
+// ── Download ──
+function downloadImage() {
+  const pc = document.getElementById('preview-canvas');
+  const link = document.createElement('a');
+  const timestamp = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  link.download = `filmscan_${mode}_${timestamp}.jpg`;
+  link.href = pc.toDataURL('image/jpeg', 0.95);
+  link.click();
+}
+
+// ── Status ──
+function setStatus(state, text) {
+  document.getElementById('status-dot').className = 'status-dot ' + state;
+  document.getElementById('status-text').textContent = text;
+}
+
+// ── Reset ──
+function resetAll() {
+  Object.keys(sliders).forEach(k => {
+    sliders[k] = 0;
+    const el = document.getElementById('sl-'+k);
+    if (el) el.value = 0;
+    const v = document.getElementById('val-'+k);
+    if (v) v.textContent = '0';
+  });
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  if (originalImage) liveProcess();
+}
+
+// ── Drag & Drop ──
+const frame = document.getElementById('film-frame');
+frame.addEventListener('dragover', e => { e.preventDefault(); frame.classList.add('drag-over'); });
+frame.addEventListener('dragleave', () => frame.classList.remove('drag-over'));
+frame.addEventListener('drop', e => { frame.classList.remove('drag-over'); handleDrop(e); });
+
+// ── Sprockets ──
+function updateSprockets() {
+  const w = document.querySelector('.film-strip').offsetWidth;
+  const count = Math.max(6, Math.floor(w / 30));
+  ['top-sprockets','bot-sprockets'].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    for (let i=0;i<count;i++) {
+      const d = document.createElement('div');
+      d.className = 'sprocket';
+      el.appendChild(d);
+    }
+  });
+}
+window.addEventListener('resize', updateSprockets);
+setTimeout(updateSprockets, 100);
+
+// ══════════════════════════════════════════
+// ── CROP MODULE ──
+// ══════════════════════════════════════════
+let cropRatio = 0; // 0 = free
+let cropRect = { x: 0, y: 0, w: 0, h: 0 }; // in display coords
+let cropState = { dragging: false, resizing: false, dir: '', startX: 0, startY: 0, origRect: null };
+let displayScale = 1; // canvas display px / original px
+
+function setCropRatio(r) {
+  cropRatio = r;
+  document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.remove('active'));
+  const map = { 0:'ratio-free', 1:'ratio-11', [4/3]:'ratio-43', [3/2]:'ratio-32', [16/9]:'ratio-169', [2/3]:'ratio-23' };
+  const key = Object.keys(map).find(k => Math.abs(parseFloat(k)-r)<0.001);
+  if (key !== undefined) document.getElementById(map[key])?.classList.add('active');
+  // Adjust current selection to match ratio
+  if (cropRatio && cropRect.w > 10 && cropRect.h > 10) {
+    const sc = document.getElementById('crop-source-canvas');
+    const maxW = sc.offsetWidth, maxH = sc.offsetHeight;
+    let w = cropRect.w, h = cropRect.w / cropRatio;
+    if (h > maxH) { h = maxH; w = h * cropRatio; }
+    cropRect.w = w; cropRect.h = h;
+    cropRect.x = Math.min(cropRect.x, maxW - w);
+    cropRect.y = Math.min(cropRect.y, maxH - h);
+    renderCropSelection();
+  }
+}
+
+function openCropModal() {
+  if (!originalImage) return;
+  const modal = document.getElementById('crop-modal');
+  modal.classList.add('open');
+
+  // Draw source canvas (use processed preview if available)
+  const src = document.getElementById('preview-canvas');
+  const sc = document.getElementById('crop-source-canvas');
+  const wrapper = document.getElementById('crop-canvas-wrapper');
+
+  // Fit within viewport
+  const maxW = Math.min(window.innerWidth - 40, 860);
+  const maxH = window.innerHeight - 200;
+  let dw = src.width, dh = src.height;
+  if (dw > maxW) { dh = dh * maxW / dw; dw = maxW; }
+  if (dh > maxH) { dw = dw * maxH / dh; dh = maxH; }
+
+  sc.width = Math.round(dw);
+  sc.height = Math.round(dh);
+  sc.style.width = sc.width + 'px';
+  sc.style.height = sc.height + 'px';
+  displayScale = src.width / sc.width;
+
+  const ctx = sc.getContext('2d');
+  ctx.drawImage(src, 0, 0, sc.width, sc.height);
+
+  // Default selection = full image
+  cropRect = { x:0, y:0, w:sc.width, h:sc.height };
+  renderCropSelection();
+  attachCropEvents();
+}
+
+function closeCropModal() {
+  document.getElementById('crop-modal').classList.remove('open');
+  detachCropEvents();
+}
+
+function renderCropSelection() {
+  const sel = document.getElementById('crop-selection');
+  const sc = document.getElementById('crop-source-canvas');
+  // Clamp
+  cropRect.x = Math.max(0, Math.min(cropRect.x, sc.width - 10));
+  cropRect.y = Math.max(0, Math.min(cropRect.y, sc.height - 10));
+  cropRect.w = Math.max(10, Math.min(cropRect.w, sc.width - cropRect.x));
+  cropRect.h = Math.max(10, Math.min(cropRect.h, sc.height - cropRect.y));
+
+  sel.style.display = 'block';
+  sel.style.left   = cropRect.x + 'px';
+  sel.style.top    = cropRect.y + 'px';
+  sel.style.width  = cropRect.w + 'px';
+  sel.style.height = cropRect.h + 'px';
+
+  // Info badge (real pixel dimensions)
+  const realW = Math.round(cropRect.w * displayScale);
+  const realH = Math.round(cropRect.h * displayScale);
+  document.getElementById('crop-info').textContent = `${realW} × ${realH} px`;
+}
+
+function resetCrop() {
+  const sc = document.getElementById('crop-source-canvas');
+  cropRect = { x:0, y:0, w:sc.width, h:sc.height };
+  renderCropSelection();
+}
+
+// ── Crop Events ──
+let _mousemove, _mouseup;
+
+function attachCropEvents() {
+  const wrapper = document.getElementById('crop-canvas-wrapper');
+  const sel = document.getElementById('crop-selection');
+  const sc = document.getElementById('crop-source-canvas');
+
+  // Draw new selection on canvas
+  sc.addEventListener('mousedown', onCanvasMouseDown);
+  sc.addEventListener('touchstart', onCanvasTouchStart, { passive: false });
+
+  // Move selection
+  sel.addEventListener('mousedown', onSelMouseDown);
+  sel.addEventListener('touchstart', onSelTouchStart, { passive: false });
+
+  // Handles
+  sel.querySelectorAll('.crop-handle').forEach(h => {
+    h.addEventListener('mousedown', onHandleMouseDown);
+    h.addEventListener('touchstart', onHandleTouchStart, { passive: false });
+  });
+
+  _mousemove = e => onGlobalMove(e.clientX, e.clientY);
+  _mouseup   = () => onGlobalUp();
+  document.addEventListener('mousemove', _mousemove);
+  document.addEventListener('mouseup', _mouseup);
+  document.addEventListener('touchmove', onGlobalTouchMove, { passive: false });
+  document.addEventListener('touchend', _mouseup);
+}
+
+function detachCropEvents() {
+  const sc = document.getElementById('crop-source-canvas');
+  sc.removeEventListener('mousedown', onCanvasMouseDown);
+  sc.removeEventListener('touchstart', onCanvasTouchStart);
+  document.removeEventListener('mousemove', _mousemove);
+  document.removeEventListener('mouseup', _mouseup);
+  document.removeEventListener('touchmove', onGlobalTouchMove);
+  document.removeEventListener('touchend', _mouseup);
+}
+
+// Draw new crop region on canvas
+function onCanvasMouseDown(e) {
+  if (e.target.classList.contains('crop-handle')) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  cropState = { dragging: false, drawing: true, resizing: false, startX: x, startY: y };
+  cropRect = { x, y, w: 0, h: 0 };
+  e.stopPropagation();
+}
+
+function onCanvasTouchStart(e) {
+  e.preventDefault();
+  const t = e.touches[0];
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = t.clientX - r.left, y = t.clientY - r.top;
+  cropState = { drawing: true, startX: x, startY: y };
+  cropRect = { x, y, w: 0, h: 0 };
+}
+
+// Move selection
+function onSelMouseDown(e) {
+  if (e.target.classList.contains('crop-handle')) return;
+  e.stopPropagation();
+  cropState = { moving: true, startX: e.clientX, startY: e.clientY, origRect: { ...cropRect } };
+}
+
+function onSelTouchStart(e) {
+  if (e.target.classList.contains('crop-handle')) return;
+  e.preventDefault(); e.stopPropagation();
+  const t = e.touches[0];
+  cropState = { moving: true, startX: t.clientX, startY: t.clientY, origRect: { ...cropRect } };
+}
+
+// Resize handle
+function onHandleMouseDown(e) {
+  e.stopPropagation(); e.preventDefault();
+  cropState = { resizing: true, dir: e.currentTarget.dataset.dir,
+    startX: e.clientX, startY: e.clientY, origRect: { ...cropRect } };
+}
+
+function onHandleTouchStart(e) {
+  e.preventDefault(); e.stopPropagation();
+  const t = e.touches[0];
+  cropState = { resizing: true, dir: e.currentTarget.dataset.dir,
+    startX: t.clientX, startY: t.clientY, origRect: { ...cropRect } };
+}
+
+function onGlobalTouchMove(e) {
+  e.preventDefault();
+  const t = e.touches[0];
+  onGlobalMove(t.clientX, t.clientY);
+}
+
+function onGlobalMove(cx, cy) {
+  const sc = document.getElementById('crop-source-canvas');
+  const rect = sc.getBoundingClientRect();
+  const mx = cx - rect.left, my = cy - rect.top;
+
+  if (cropState.drawing) {
+    let x = Math.min(mx, cropState.startX);
+    let y = Math.min(my, cropState.startY);
+    let w = Math.abs(mx - cropState.startX);
+    let h = Math.abs(my - cropState.startY);
+    if (cropRatio) {
+      h = w / cropRatio;
+      if (my < cropState.startY) y = cropState.startY - h;
+    }
+    cropRect = { x, y, w, h };
+    renderCropSelection();
+    return;
+  }
+
+  if (cropState.moving) {
+    const dx = cx - cropState.startX, dy = cy - cropState.startY;
+    cropRect.x = cropState.origRect.x + dx;
+    cropRect.y = cropState.origRect.y + dy;
+    renderCropSelection();
+    return;
+  }
+
+  if (cropState.resizing) {
+    const dx = cx - cropState.startX, dy = cy - cropState.startY;
+    let { x, y, w, h } = cropState.origRect;
+    const dir = cropState.dir;
+
+    if (dir.includes('e')) w = Math.max(10, w + dx);
+    if (dir.includes('s')) h = Math.max(10, h + dy);
+    if (dir.includes('w')) { x = x + dx; w = Math.max(10, w - dx); }
+    if (dir.includes('n')) { y = y + dy; h = Math.max(10, h - dy); }
+
+    if (cropRatio) {
+      if (dir === 'n' || dir === 's') { w = h * cropRatio; }
+      else if (dir === 'e' || dir === 'w') { h = w / cropRatio; }
+      else {
+        h = w / cropRatio;
+        if (dir === 'nw' || dir === 'ne') y = cropState.origRect.y + cropState.origRect.h - h;
+      }
+    }
+
+    cropRect = { x, y, w, h };
+    renderCropSelection();
+  }
+}
+
+function onGlobalUp() {
+  cropState = {};
+}
+
+// Apply crop to original canvas
+function applyCrop() {
+  if (!originalImage) return;
+  const sc = document.getElementById('crop-source-canvas');
+  const oc = document.getElementById('original-canvas');
+
+  // Map display coords → original coords
+  const sx = Math.round(cropRect.x * displayScale);
+  const sy = Math.round(cropRect.y * displayScale);
+  const sw = Math.round(cropRect.w * displayScale);
+  const sh = Math.round(cropRect.h * displayScale);
+
+  // Crop the original canvas
+  const tmp = document.createElement('canvas');
+  tmp.width = sw; tmp.height = sh;
+  tmp.getContext('2d').drawImage(oc, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  // Replace original canvas
+  oc.width = sw; oc.height = sh;
+  oc.getContext('2d').drawImage(tmp, 0, 0);
+
+  // Create new image from cropped data
+  const newImg = new Image();
+  newImg.onload = () => {
+    originalImage = newImg;
+    setStatus('active', `裁剪完成 ${sw}×${sh}px`);
+    closeCropModal();
+    liveProcess();
+  };
+  newImg.src = oc.toDataURL();
+}
+</script>
+</body>
+</html>
